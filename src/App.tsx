@@ -27,6 +27,7 @@ type Config = {
   averageInputAudioSeconds: number;
   averageOutputAudioSeconds: number;
   averageInputTextTokens: number;
+  averageOutputTextTokens: number;
   textInputCacheRate: number;
   audioInputCacheRate: number;
   serviceMode: ServiceMode;
@@ -45,9 +46,9 @@ type Scenario = {
 
 const PRICING_SOURCE = {
   currency: "USD",
-  effectiveDate: "July 1, 2025",
+  effectiveDate: "May 1, 2026",
   pricingUrl: "https://azure.microsoft.com/en-us/pricing/details/speech/",
-  docsUrl: "https://learn.microsoft.com/en-us/azure/ai-services/speech-service/voice-live#pricing",
+  docsUrl: "https://learn.microsoft.com/en-us/azure/ai-services/speech-service/voice-live",
   regionsUrl: "https://learn.microsoft.com/en-us/azure/ai-services/speech-service/regions?tabs=voice-live#regions",
 };
 
@@ -57,7 +58,7 @@ const COMPETITOR_PRICING_SOURCE = {
 
 const OPENAI_GPT_REALTIME_RATES = {
   model: "GPT-realtime-1.5",
-  text: { input: 4, cachedInput: 0.4 },
+  text: { input: 4, cachedInput: 0.4, output: 16 },
   audio: { input: 32, cachedInput: 0.4, output: 64 },
 };
 
@@ -125,11 +126,37 @@ const LEGACY_NUMBER_QUERY_MAP: { queryKey: string; configKey: keyof Config }[] =
   { queryKey: "inputAudio", configKey: "averageInputAudioSeconds" },
   { queryKey: "outputAudio", configKey: "averageOutputAudioSeconds" },
   { queryKey: "inputText", configKey: "averageInputTextTokens" },
+  { queryKey: "outputText", configKey: "averageOutputTextTokens" },
   { queryKey: "textCache", configKey: "textInputCacheRate" },
   { queryKey: "audioCache", configKey: "audioInputCacheRate" },
 ];
 
 const PRICE_TABLE: Record<Tier, RateSet> = {
+  Pro: {
+    text: { input: 4, cachedInput: 0.4, output: 16 },
+    audioStandard: { input: 17, cachedInput: 0.4, output: 31 },
+    audioCustom: { input: 40, cachedInput: 0.4, output: 55 },
+    nativeAudio: { input: 32, cachedInput: 0.4, output: 64 },
+  },
+  Standard: {
+    text: { input: 0.66, cachedInput: 0.33, output: 2.64 },
+    audioStandard: { input: 15, cachedInput: 0.33, output: 26 },
+    audioCustom: { input: 39, cachedInput: 0.33, output: 50 },
+    nativeAudio: { input: 11, cachedInput: 0.33, output: 22 },
+  },
+  Lite: {
+    text: { input: 0.11, cachedInput: 0.04, output: 0.44 },
+    audioStandard: { input: 15, cachedInput: 0.04, output: 25 },
+    audioCustom: { input: null, cachedInput: 0.04, output: 50 },
+    nativeAudio: { input: 4, cachedInput: 0.04, output: null },
+  },
+  BYO: {
+    audioStandard: { input: 12.5, output: 23 },
+    audioCustom: { input: 36, output: 47 },
+  },
+};
+
+const OLD_RATES: Partial<Record<Tier, RateSet>> = {
   Pro: {
     text: { input: 4.4, cachedInput: 1.375, output: 17.6 },
     audioStandard: { input: 17, cachedInput: 0.44, output: 38 },
@@ -154,50 +181,30 @@ const PRICE_TABLE: Record<Tier, RateSet> = {
   },
 };
 
-const OLD_RATES: Partial<Record<Tier, RateSet>> = {
-  Pro: {
-    text: { input: 5.5, cachedInput: 2.75, output: 22 },
-    audioStandard: { input: 20, cachedInput: 2.75, output: 40 },
-    audioCustom: { input: 45, cachedInput: 2.75, output: 60 },
-    nativeAudio: { input: 55, cachedInput: 2.75, output: 110 },
-  },
-  Standard: {
-    text: { input: 0.8, cachedInput: 0.4, output: 3.2 },
-    audioStandard: { input: 18, cachedInput: 0.4, output: 36 },
-    audioCustom: { input: 42, cachedInput: 0.4, output: 55 },
-    nativeAudio: { input: 14, cachedInput: 0.4, output: 28 },
-  },
-  Lite: {
-    text: { input: 0.15, cachedInput: 0.075, output: 0.6 },
-    audioStandard: { input: 18, cachedInput: 0.075, output: 36 },
-    nativeAudio: { input: 5, cachedInput: 0.075, output: 10 },
-  },
-};
-
 const SCENARIOS: Scenario[] = [
   {
     id: "customer-service-agent",
     name: "Customer Service Agent",
     description: "AI support agent for customer inquiries and issue resolution. Assuming 2,500 daily customers with moderate support interactions.",
-    config: { dailyActiveUsers: 2500, averageTurnsPerUser: 8, averageInputAudioSeconds: 12, averageOutputAudioSeconds: 18, averageInputTextTokens: 2800, selectedModel: "gpt-realtime-mini", audioInputType: "standard", audioOutputType: "standard", textInputCacheRate: 45, audioInputCacheRate: 6 },
+    config: { dailyActiveUsers: 2500, averageTurnsPerUser: 8, averageInputAudioSeconds: 12, averageOutputAudioSeconds: 18, averageInputTextTokens: 2800, averageOutputTextTokens: 900, selectedModel: "gpt-realtime-mini", audioInputType: "standard", audioOutputType: "standard", textInputCacheRate: 45, audioInputCacheRate: 6 },
   },
   {
     id: "in-car-assistant",
     name: "In-Car Assistant",
     description: "Voice assistant for automotive integration with short interactions. Assuming 1,000,000 daily active drivers with brief, focused voice commands.",
-    config: { dailyActiveUsers: 1_000_000, averageTurnsPerUser: 3, averageInputAudioSeconds: 4, averageOutputAudioSeconds: 5, averageInputTextTokens: 650, selectedModel: "gpt-5-nano", audioInputType: "standard", audioOutputType: "standard", textInputCacheRate: 20, audioInputCacheRate: 2 },
+    config: { dailyActiveUsers: 1_000_000, averageTurnsPerUser: 3, averageInputAudioSeconds: 4, averageOutputAudioSeconds: 5, averageInputTextTokens: 650, averageOutputTextTokens: 250, selectedModel: "gpt-5-nano", audioInputType: "standard", audioOutputType: "standard", textInputCacheRate: 20, audioInputCacheRate: 2 },
   },
   {
     id: "talent-interview-agent",
     name: "Talent Interview Agent",
     description: "AI interviewer for recruitment with detailed conversations. Assuming 200 daily candidates with comprehensive interview sessions.",
-    config: { dailyActiveUsers: 200, averageTurnsPerUser: 18, averageInputAudioSeconds: 28, averageOutputAudioSeconds: 24, averageInputTextTokens: 5600, selectedModel: "gpt-realtime", audioInputType: "native", audioOutputType: "native", textInputCacheRate: 55, audioInputCacheRate: 12 },
+    config: { dailyActiveUsers: 200, averageTurnsPerUser: 18, averageInputAudioSeconds: 28, averageOutputAudioSeconds: 24, averageInputTextTokens: 5600, averageOutputTextTokens: 1200, selectedModel: "gpt-realtime", audioInputType: "native", audioOutputType: "native", textInputCacheRate: 55, audioInputCacheRate: 12 },
   },
   {
     id: "learning-agent",
     name: "Learning Agent",
     description: "Educational AI tutor with interactive lessons and explanations. Assuming 1,500 daily students with extended learning sessions.",
-    config: { dailyActiveUsers: 1500, averageTurnsPerUser: 12, averageInputAudioSeconds: 18, averageOutputAudioSeconds: 30, averageInputTextTokens: 4200, selectedModel: "gpt-4o-mini", audioInputType: "standard", audioOutputType: "standard", textInputCacheRate: 50, audioInputCacheRate: 5 },
+    config: { dailyActiveUsers: 1500, averageTurnsPerUser: 12, averageInputAudioSeconds: 18, averageOutputAudioSeconds: 30, averageInputTextTokens: 4200, averageOutputTextTokens: 1500, selectedModel: "gpt-4o-mini", audioInputType: "standard", audioOutputType: "standard", textInputCacheRate: 50, audioInputCacheRate: 5 },
   },
 ];
 
@@ -207,6 +214,7 @@ const DEFAULT_CONFIG: Config = {
   averageInputAudioSeconds: 10,
   averageOutputAudioSeconds: 15,
   averageInputTextTokens: 2000,
+  averageOutputTextTokens: 800,
   textInputCacheRate: 50,
   audioInputCacheRate: 5,
   serviceMode: "managed",
@@ -266,6 +274,7 @@ function constrainConfig(config: Config): Config {
     averageInputAudioSeconds: clamp(config.averageInputAudioSeconds, 0, Number.MAX_SAFE_INTEGER),
     averageOutputAudioSeconds: clamp(config.averageOutputAudioSeconds, 0, Number.MAX_SAFE_INTEGER),
     averageInputTextTokens: clamp(config.averageInputTextTokens, 0, Number.MAX_SAFE_INTEGER),
+    averageOutputTextTokens: clamp(config.averageOutputTextTokens, 0, Number.MAX_SAFE_INTEGER),
     textInputCacheRate: clamp(config.textInputCacheRate, 0, 100),
     audioInputCacheRate: clamp(config.audioInputCacheRate, 0, 100),
     audioInputType: !model.nativeAudioInput && config.audioInputType === "native" ? "standard" : config.audioInputType,
@@ -282,10 +291,9 @@ function getModel(id: string): Model {
   return MODELS.find((model) => model.id === id) ?? MODELS[0];
 }
 
-function tokensPerSecond(audioType: AudioType, direction: "input" | "output"): number {
-  if (direction === "input" && audioType === "native") return 20;
-  if (direction === "output" && audioType === "native") return 40;
-  return direction === "input" ? 10 : 20;
+function tokensPerSecond(model: Model | null, direction: "input" | "output"): number {
+  if (direction === "output") return 20;
+  return model?.id.startsWith("phi4-") ? 12.5 : 10;
 }
 
 function toPerToken(pricePerMillion: number): number {
@@ -295,8 +303,9 @@ function toPerToken(pricePerMillion: number): number {
 function calculate(config: Config) {
   const model = getModel(config.selectedModel);
   const turnsPerDay = config.dailyActiveUsers * config.averageTurnsPerUser;
-  const inputAudioTokens = config.averageInputAudioSeconds * tokensPerSecond(config.audioInputType, "input");
-  const outputAudioTokens = config.averageOutputAudioSeconds * tokensPerSecond(config.audioOutputType, "output");
+  const tokenModel = config.serviceMode === "managed" ? model : null;
+  const inputAudioTokens = config.averageInputAudioSeconds * tokensPerSecond(tokenModel, "input");
+  const outputAudioTokens = config.averageOutputAudioSeconds * tokensPerSecond(tokenModel, "output");
   const textCachedTokens = config.averageInputTextTokens * (config.textInputCacheRate / 100);
   const textRegularTokens = config.averageInputTextTokens - textCachedTokens;
   const audioCachedTokens = inputAudioTokens * (config.audioInputCacheRate / 100);
@@ -310,7 +319,10 @@ function calculate(config: Config) {
   if (config.serviceMode === "managed") {
     const rateSet = PRICE_TABLE[tier];
     const text = rateSet.text!;
-    textCostPerTurn = textRegularTokens * toPerToken(text.input) + textCachedTokens * toPerToken(text.cachedInput);
+    textCostPerTurn =
+      textRegularTokens * toPerToken(text.input) +
+      textCachedTokens * toPerToken(text.cachedInput) +
+      config.averageOutputTextTokens * toPerToken(text.output);
 
     const inputCategory = config.audioInputType === "native" ? "nativeAudio" : config.audioInputType === "custom" ? "audioCustom" : "audioStandard";
     const outputCategory = config.audioOutputType === "native" ? "nativeAudio" : config.audioOutputType === "custom" ? "audioCustom" : "audioStandard";
@@ -435,6 +447,7 @@ function comparisonRows(config: Config, estimate: ReturnType<typeof calculate>) 
   const openAiPerTurn =
     textRegularTokens * toPerToken(OPENAI_GPT_REALTIME_RATES.text.input) +
     textCachedTokens * toPerToken(OPENAI_GPT_REALTIME_RATES.text.cachedInput) +
+    config.averageOutputTextTokens * toPerToken(OPENAI_GPT_REALTIME_RATES.text.output) +
     audioRegularTokens * toPerToken(OPENAI_GPT_REALTIME_RATES.audio.input) +
     audioCachedTokens * toPerToken(OPENAI_GPT_REALTIME_RATES.audio.cachedInput) +
     estimate.outputAudioTokens * toPerToken(OPENAI_GPT_REALTIME_RATES.audio.output);
@@ -487,9 +500,9 @@ export default function App() {
     <main className="mx-auto grid min-h-screen w-full max-w-[1440px] gap-5 p-4 sm:p-7">
       <section className="rounded-lg bg-[#10395f] p-6 text-white lg:p-8">
         <div className="grid max-w-5xl content-center gap-3">
-          <p className="text-xs font-bold uppercase tracking-normal text-blue-100">Compare managed, BYO, custom, native audio, and cache reuse</p>
+          <a className="text-xs font-bold uppercase tracking-normal text-blue-100 underline-offset-4 hover:text-white hover:underline" href={PRICING_SOURCE.docsUrl} target="_blank" rel="noreferrer">Fully managed, low-latency speech-to-speech Voice Live API</a>
           <h1 className="max-w-4xl text-3xl font-bold leading-tight sm:text-4xl">Azure AI Voice Live Price Calculator</h1>
-          <p className="max-w-4xl text-base text-blue-100 sm:text-lg">Estimate real-time voice conversation cost from your own workload, then see how model tier, audio path, cache hit rate, and OpenAI GPT realtime pricing change the monthly number.</p>
+          <p className="max-w-4xl text-base text-blue-100 sm:text-lg">Estimate costs for voice agents that unify speech recognition, generative AI, and text-to-speech in a single Azure Voice Live interface, then compare model tier, audio path, cache reuse, and OpenAI GPT realtime pricing.</p>
         </div>
       </section>
 
@@ -529,6 +542,7 @@ export default function App() {
             <NumberField label="Average Input Audio (seconds)" helper="Average length of user speech per turn." value={config.averageInputAudioSeconds} min={0} step={0.5} onChange={(value) => updateNumber("averageInputAudioSeconds", value)} />
             <NumberField label="Average Output Audio (seconds)" helper="Average length of AI response per turn." value={config.averageOutputAudioSeconds} min={0} step={0.5} onChange={(value) => updateNumber("averageOutputAudioSeconds", value)} />
             <NumberField label="Average Input Text (tokens)" helper="Average text input, prompt, and context in tokens per turn." value={config.averageInputTextTokens} min={0} step={100} onChange={(value) => updateNumber("averageInputTextTokens", value)} />
+            <NumberField label="Average Output Text (tokens)" helper="Average model text output tokens per turn before audio rendering." value={config.averageOutputTextTokens} min={0} step={100} onChange={(value) => updateNumber("averageOutputTextTokens", value)} />
             <NumberField label="Text Input Cache Rate (%)" helper="Percentage of text input that uses cached tokens." value={config.textInputCacheRate} min={0} max={100} step={1} onChange={(value) => updateNumber("textInputCacheRate", value)} />
             <NumberField label="Audio Input Cache Rate (%)" helper="Percentage of audio input that uses cached tokens." value={config.audioInputCacheRate} min={0} max={100} step={1} onChange={(value) => updateNumber("audioInputCacheRate", value)} />
           </div>
@@ -612,7 +626,7 @@ export default function App() {
           </div>
 
           <div className="overflow-hidden rounded-lg border border-slate-200">
-            <BreakdownRow label="Text input per turn" value={formatCurrency(estimate.textCostPerTurn, 5)} />
+            <BreakdownRow label="Text per turn" value={formatCurrency(estimate.textCostPerTurn, 5)} />
             <BreakdownRow label="Audio input per turn" value={formatCurrency(estimate.audioInputCostPerTurn, 5)} />
             <BreakdownRow label="Audio output per turn" value={formatCurrency(estimate.audioOutputCostPerTurn, 5)} />
             <BreakdownRow label="Usage per day" value={formatCurrency(estimate.usageCostPerDay)} />
@@ -668,8 +682,8 @@ function ModelSelectionSummary({ config, estimate }: { config: Config; estimate:
 
       <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <SelectionDetail label="Text pricing" value={textRates ? `${formatPrice(textRates.input)} input` : "Priced outside Voice Live"} helper={textRates ? `${formatPrice(textRates.cachedInput)} cached input / ${formatPrice(textRates.output)} output` : "BYO mode only includes speech layer pricing here."} />
-        <SelectionDetail label="Audio input path" value={labelForAudio(inputAudioType)} helper={`${formatNumber(tokensPerSecond(inputAudioType, "input"))} tokens/sec - ${formatPrice(inputRates?.input)} regular${inputRates?.cachedInput != null ? ` / ${formatPrice(inputRates.cachedInput)} cached` : ""}`} />
-        <SelectionDetail label="Audio output path" value={labelForAudio(outputAudioType)} helper={`${formatNumber(tokensPerSecond(outputAudioType, "output"))} tokens/sec - ${formatPrice(outputRates?.output)} output`} />
+        <SelectionDetail label="Audio input path" value={labelForAudio(inputAudioType)} helper={`${formatNumber(tokensPerSecond(isManaged ? estimate.model : null, "input"), 1)} tokens/sec - ${formatPrice(inputRates?.input)} regular${inputRates?.cachedInput != null ? ` / ${formatPrice(inputRates.cachedInput)} cached` : ""}`} />
+        <SelectionDetail label="Audio output path" value={labelForAudio(outputAudioType)} helper={`${formatNumber(tokensPerSecond(isManaged ? estimate.model : null, "output"), 1)} tokens/sec - ${formatPrice(outputRates?.output)} output`} />
         <SelectionDetail label="Cache assumptions" value={`${formatNumber(config.textInputCacheRate)}% text / ${formatNumber(config.audioInputCacheRate)}% audio`} helper="Applied to input tokens before per-turn and monthly estimates." />
       </div>
     </section>
@@ -710,7 +724,7 @@ function CompetitiveBenchmark({ rows }: { rows: ReturnType<typeof comparisonRows
     <section className="overflow-hidden rounded-lg border border-slate-200 bg-white">
       <div className="border-b border-slate-200 bg-slate-50 px-4 py-3">
         <h3 className="font-bold text-slate-800">Voice Live vs OpenAI GPT realtime</h3>
-        <p className="mt-1 text-sm text-slate-500">Uses the same turns, text input, audio seconds, and cache assumptions as the current estimate.</p>
+        <p className="mt-1 text-sm text-slate-500">Uses the same turns, text tokens, audio seconds, and cache assumptions as the current estimate.</p>
       </div>
       <div className="overflow-x-auto">
         <table className="min-w-[720px] w-full border-collapse">
@@ -797,7 +811,7 @@ function FooterReference() {
             </div>
           ))}
         </div>
-        <p className="mt-3 rounded-lg border border-blue-100 bg-blue-50/70 p-3 font-medium text-blue-950">BYOM is required for gpt-5.4-mini and gpt-5.4-nano. Phi-4 Multimodal Realtime supports native audio input, but not native audio output.</p>
+        <p className="mt-3 rounded-lg border border-blue-100 bg-blue-50/70 p-3 font-medium text-blue-950">BYO is required for gpt-5.4-mini and gpt-5.4-nano. Phi-4 Multimodal Realtime supports native audio input, but not native audio output.</p>
       </details>
 
       <details className="group/rates border-t border-slate-200 py-3">
